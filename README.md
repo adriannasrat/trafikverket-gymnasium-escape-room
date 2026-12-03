@@ -52,7 +52,7 @@ Each completed challenge awards 100–1,000 points based on the remaining challe
 
 ## Live demo
 
-[Open the live Trafikverket Gymnasium Escape Room demo](https://trafikverket-gymnasium-escape-room.onrender.com/).
+[Open the live Trafikverket Gymnasium Escape Room demo](https://trafikverket-escape-room.vercel.app/).
 
 The portfolio demo serves the React application from Vercel's CDN, so the page
 opens immediately. Vercel proxies `/api`, `/health` and `/uploads` to the

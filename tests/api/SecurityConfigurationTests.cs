@@ -93,6 +93,11 @@ public sealed class SecurityConfigurationTests(ApiFactory factory) : IClassFixtu
         Assert.Contains("frame-ancestors 'none'", contentSecurityPolicy);
         Assert.Contains("connect-src 'self'", contentSecurityPolicy);
         Assert.Contains("img-src 'self' data: blob:", contentSecurityPolicy);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+
+        var leaderboard = await client.GetAsync("/api/leaderboard");
+        leaderboard.EnsureSuccessStatusCode();
+        Assert.Equal("no-store", leaderboard.Headers.CacheControl?.ToString());
     }
 
     [Fact]

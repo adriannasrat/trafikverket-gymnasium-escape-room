@@ -17,6 +17,31 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        IncrementSessionVersions();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        IncrementSessionVersions();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void IncrementSessionVersions()
+    {
+        foreach (var entry in ChangeTracker.Entries<GameSession>())
+        {
+            if (entry.State == EntityState.Modified)
+            {
+                entry.Entity.Version++;
+            }
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Game>(entity =>
@@ -52,6 +77,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) :
         modelBuilder.Entity<GameSession>(entity =>
         {
             entity.Property(session => session.PlayerName).HasMaxLength(80);
+            entity.Property(session => session.Version).IsConcurrencyToken();
             entity.HasIndex(session => new
             {
                 session.ExperienceMode,

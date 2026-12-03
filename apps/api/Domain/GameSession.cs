@@ -21,4 +21,11 @@ public sealed class GameSession
     public int Score { get; set; }
     public int LivesRemaining { get; set; } = InitialLives;
     public List<ChallengeAttempt> Attempts { get; set; } = [];
+
+    /// <summary>
+    /// Optimistic concurrency token. Incremented on every update so that two
+    /// requests that read the same session cannot both apply their changes,
+    /// for example by submitting the same correct answer in parallel.
+    /// </summary>
+    public int Version { get; set; }
 }

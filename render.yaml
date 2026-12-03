@@ -54,6 +54,10 @@ services:
         value: "true"
       - key: ReverseProxy__Mode
         value: Render
+      # The Vercel frontend proxies /api to Render, so the visitor's address is
+      # the second entry from the right in X-Forwarded-For.
+      - key: ReverseProxy__ForwardLimit
+        value: "2"
       - key: RateLimiting__SessionStartPermitLimit
         value: "5"
       - key: RateLimiting__SessionStartWindowSeconds

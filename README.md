@@ -54,9 +54,12 @@ Each completed challenge awards 100–1,000 points based on the remaining challe
 
 [Open the live Trafikverket Gymnasium Escape Room demo](https://trafikverket-gymnasium-escape-room.onrender.com/).
 
-The portfolio demo runs on Render Free with Neon PostgreSQL. The first request
-after a period of inactivity can take a little longer while the service wakes
-up. Use a nickname rather than a full name; demo results are removed
+The portfolio demo serves the React application from Vercel's CDN, so the page
+opens immediately. Vercel proxies `/api`, `/health` and `/uploads` to the
+ASP.NET Core service on Render Free, which stores its data in Neon PostgreSQL.
+If Render is asleep, the start page wakes it in the background and shows that
+the server is starting while the player chooses a nickname. An external
+keep-alive ping keeps the service awake most of the time. Use a nickname rather than a full name; demo results are removed
 automatically after 30 days and can also be cleared by an administrator.
 
 ## Architecture

@@ -12,7 +12,8 @@ import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BrandHeader } from "../components/BrandHeader";
 import { PrivacyNotice } from "../components/PrivacyNotice";
-import { api } from "../lib/api";
+import { useServerWake, isServerStartingError } from "../hooks/useServerWake";
+import { api, ApiError } from "../lib/api";
 import { formatElapsed } from "../lib/time";
 import type { GameSummary, LeaderboardEntry, PrivacySettings } from "../types";
 import {
@@ -37,7 +38,7 @@ export function StartPage() {
   const [starting, setStarting] = useState(false);
   const navigate = useNavigate();
 
-  useEffect(() => {
+  function loadStartData() {
     api
       .games()
       .then((games) => setGame(games[0] ?? null))
@@ -45,16 +46,36 @@ export function StartPage() {
     api
       .leaderboard()
       .then((entries) => setLeaders(entries.slice(0, 3)))
-      .catch(() => setLeaders([]));
+      .catch(() => setLeaders((current) => current ?? []));
     api.privacy().then(setPrivacy).catch(() => undefined);
-  }, []);
+  }
+
+  useEffect(loadStartData, []);
+  // A sleeping server can make the first requests fail; load again once it is up.
+  const serverStatus = useServerWake(loadStartData);
+  const serverWaking = serverStatus === "waking";
+
+  async function startWhenServerIsUp() {
+    const deadline = Date.now() + 150_000;
+    for (;;) {
+      try {
+        return await api.startSession(playerName);
+      } catch (caught) {
+        const retryable = caught instanceof ApiError &&
+          isServerStartingError(caught.status) &&
+          Date.now() < deadline;
+        if (!retryable) throw caught;
+        await new Promise((resolve) => window.setTimeout(resolve, 3_000));
+      }
+    }
+  }
 
   async function start(event: FormEvent) {
     event.preventDefault();
     setError("");
     setStarting(true);
     try {
-      const session = await api.startSession(playerName);
+      const session = await startWhenServerIsUp();
       navigate(`/play/${session.id}`);
     } catch (caught) {
       setError(
@@ -130,10 +151,25 @@ export function StartPage() {
                 className={`${primaryButton} min-w-[190px] max-[720px]:w-full max-[720px]:min-w-0`}
                 disabled={starting || playerName.trim().length < 2}
               >
-                {starting ? "Startar…" : "Starta uppdraget"}{" "}
+                {starting
+                  ? serverWaking ? "Väntar på servern…" : "Startar…"
+                  : "Starta uppdraget"}{" "}
                 <ArrowRight size={18} />
               </button>
             </div>
+            {serverWaking && !error && (
+              <p
+                className="mt-[9px] flex items-center justify-center gap-[6px] text-center text-[11px] text-[#565656]"
+                role="status"
+              >
+                <span
+                  className="size-2 shrink-0 animate-pulse rounded-full bg-[#d70000] motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                Servern startar, det kan ta upp till en minut. Välj gärna
+                smeknamn under tiden.
+              </p>
+            )}
             {error && (
               <p className={`${formError} mt-[9px]`} role="alert">
                 {error}

@@ -1,11 +1,12 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../lib/api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, ApiError } from "../lib/api";
 import { StartPage } from "./StartPage";
 
-vi.mock("../lib/api", () => ({
+vi.mock("../lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/api")>()),
   api: {
     games: vi.fn(),
     leaderboard: vi.fn(),
@@ -37,6 +38,12 @@ describe("StartPage", () => {
     }]);
     vi.mocked(api.leaderboard).mockResolvedValue([]);
     vi.mocked(api.privacy).mockResolvedValue({ mode: "Event", retentionDays: 30 });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("startar en session och navigerar till den skapade spelomgången", async () => {
@@ -86,5 +93,48 @@ describe("StartPage", () => {
     expect(notice).toHaveTextContent("Använd ett smeknamn");
     expect(notice).toHaveTextContent("sparas i 30 dagar och raderas sedan automatiskt");
     expect(notice).toHaveTextContent("visas offentligt");
+  });
+
+  it("visar att servern startar när den sover och laddar om topplistan när den är uppe", async () => {
+    let wake: (response: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(
+      new Promise<Response>((resolve) => { wake = resolve; }),
+    ));
+    renderStartPage();
+
+    expect(await screen.findByRole("status", {}, { timeout: 4_000 }))
+      .toHaveTextContent("Servern startar");
+    expect(api.leaderboard).toHaveBeenCalledTimes(1);
+
+    wake(new Response(null, { status: 200 }));
+
+    await waitFor(() => expect(screen.queryByText(/Servern startar/)).not.toBeInTheDocument());
+    expect(api.leaderboard).toHaveBeenCalledTimes(2);
+  });
+
+  it("försöker starta igen medan servern vaknar", async () => {
+    vi.mocked(api.startSession)
+      .mockRejectedValueOnce(new ApiError("Servern svarar inte.", 503))
+      .mockResolvedValue({
+        id: "session-456",
+        playerName: "Ada",
+        experienceMode: "Demo",
+        startedAtUtc: "2026-10-21T10:00:00Z",
+        completedAtUtc: null,
+        status: "InProgress",
+        elapsedMilliseconds: 0,
+        score: 0,
+        livesRemaining: 5,
+      });
+    const user = userEvent.setup();
+    renderStartPage();
+
+    await user.type(screen.getByLabelText("DITT SMEKNAMN"), "Ada");
+    await user.click(screen.getByRole("button", { name: /starta uppdraget/i }));
+
+    expect(await screen.findByRole("heading", { name: "Spelsidan" }, { timeout: 5_000 }))
+      .toBeVisible();
+    expect(api.startSession).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

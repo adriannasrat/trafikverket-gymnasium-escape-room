@@ -73,7 +73,73 @@ Verify each item before adding the URL to the README:
 
 Never use production credentials in automated screenshots or test recordings.
 
-## 4. Update and release
+## 4. Serve the frontend from Vercel
+
+Render Free stops the service after 15 minutes without traffic, and a cold start
+takes about a minute. To make the page itself open immediately, the compiled
+React application is also deployed to Vercel's free Hobby plan.
+[`apps/web/vercel.json`](../apps/web/vercel.json) proxies `/api`, `/health` and
+`/uploads` to the Render service, so the browser sees a single origin. The
+strict same-site cookies, antiforgery protection and `connect-src 'self'`
+policy therefore keep working unchanged.
+
+1. Sign in to Vercel with GitHub and choose **Add New > Project**.
+2. Import this repository and set **Root Directory** to `apps/web`.
+   Vercel reads the framework, build command and output directory from
+   `vercel.json`. No environment variables are needed.
+3. Deploy, and use the `*.vercel.app` address as the public demo link.
+4. If the Render service name changes, update the three destinations in
+   `vercel.json`.
+
+How the start page behaves while Render is asleep:
+
+- The page and its instructions load from Vercel's CDN immediately.
+- The page calls `/health/ready`, which wakes Render and Neon. After about
+  2.5 seconds without an answer it shows that the server is starting.
+- Vercel waits up to 120 seconds for a proxied response, which covers a cold
+  start. If starting a session still returns 502, 503 or 504, the page retries
+  for up to 150 seconds. A lost connection on the player's side is reported
+  immediately, as before.
+- API and health responses are sent with `Cache-Control: no-store`, so Vercel
+  never caches game state.
+
+The Render blueprint sets `ReverseProxy__ForwardLimit=2`, so the session-start
+and login rate limits use the visitor's address from `X-Forwarded-For` rather
+than Vercel's. The Render address stays reachable directly, where a client can
+supply its own `X-Forwarded-For` value. This only affects the per-address abuse
+limit; the administrator lockout and all game rules are unaffected.
+
+Verify after the first Vercel deployment:
+
+1. The Vercel address opens immediately, including deep links such as
+   `/leaderboard`, and a full page reload on `/admin`.
+2. Administrator login works on the Vercel address and survives a reload,
+   which confirms that cookies pass through the proxy.
+3. After Render has been idle for more than 15 minutes, the start page shows
+   the server-starting message and a session can be started once it disappears.
+4. Six quick session starts from one network are rate limited, while another
+   network can still start a session.
+
+## 5. Keep the service awake with an uptime ping
+
+An external monitor that requests the Render service every 10 minutes stops it
+from going to sleep. Any free HTTP monitor works, for example
+[RenderPing](https://renderping.amudhanmohan.in/) or UptimeRobot.
+
+- Ping `https://trafikverket-gymnasium-escape-room.onrender.com/health/live`
+  directly, not the Vercel address, so Vercel usage is not affected.
+- Use `/health/live` rather than `/health/ready`. It does not touch the
+  database, so Neon can still scale to zero and save its free compute hours.
+- Use an interval below 15 minutes; 10 minutes is enough.
+- One service running all month uses about 744 of Render's 750 free instance
+  hours, so this works only while no other free Render service runs on the
+  same account.
+
+The ping is a convenience, not a guarantee: free monitors have no service
+level, and Render can restart or suspend free services. The wake-up handling on
+the start page covers the moments when the service is asleep anyway.
+
+## 6. Update and release
 
 Render watches `main`. A push to another branch does not change the live site.
 After a pull request is merged into `main`, Render waits for the linked GitHub

@@ -164,7 +164,15 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders =
         ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.ForwardLimit = 1;
+    // 1 = one proxy in front of the app (Render or Caddy). Use 2 when a second
+    // proxy, such as a Vercel rewrite, forwards requests to Render.
+    var forwardLimit = builder.Configuration.GetValue("ReverseProxy:ForwardLimit", 1);
+    if (forwardLimit is < 1 or > 3)
+    {
+        throw new InvalidOperationException("ReverseProxy:ForwardLimit must be between 1 and 3.");
+    }
+
+    options.ForwardLimit = forwardLimit;
 
     if (deploymentSecurity.TrustPlatformProxyHeaders)
     {
@@ -231,9 +239,36 @@ app.Use(async (context, next) =>
             (deploymentSecurity.IsPublic ? "; upgrade-insecure-requests" : string.Empty);
         context.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
         context.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        if (context.Request.Path.StartsWithSegments("/api") ||
+            context.Request.Path.StartsWithSegments("/health"))
+        {
+            // Game state and health must never be cached by a CDN in front of the app.
+            context.Response.Headers.CacheControl = "no-store";
+        }
         return Task.CompletedTask;
     });
     await next();
+});
+
+// Two requests that change the same game session at the same time are
+// rejected instead of both being applied (for example a doubled score).
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (DbUpdateConcurrencyException) when (!context.Response.HasStarted)
+    {
+        context.Response.Clear();
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            title = "Samtidig ändring",
+            message = "Svaret registrerades redan. Ladda om uppdraget och fortsätt.",
+            status = StatusCodes.Status409Conflict
+        });
+    }
 });
 
 // Public assets are handled before endpoint routing so a backend catch-all

@@ -301,6 +301,10 @@ namespace EscapeRoom.Api.Infrastructure.Migrations
                     b.Property<long>("TotalPenaltyMilliseconds")
                         .HasColumnType("bigint");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CurrentChallengeId");

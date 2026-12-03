@@ -100,6 +100,10 @@ public sealed class AdminTimeLimitTests(ApiFactory factory)
                 Assert.False(sortingResult.Expired);
                 Assert.Equal(120, sortingResult.TimeLimitSeconds);
                 Assert.InRange(sortingResult.SecondsRemaining, 39, 41);
+
+                // The API changed the session; refresh the tracked copy so the
+                // next update is not rejected as a concurrent modification.
+                await db.Entry(persistedSession).ReloadAsync();
             }
         }
     }

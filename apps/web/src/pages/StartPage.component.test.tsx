@@ -65,7 +65,7 @@ describe("StartPage", () => {
     expect(startButton).toBeDisabled();
 
     await user.type(screen.getByLabelText("DITT SMEKNAMN"), "Ada");
-    expect(startButton).toBeEnabled();
+    await waitFor(() => expect(startButton).toBeEnabled());
     await user.click(startButton);
 
     await waitFor(() => expect(api.startSession).toHaveBeenCalledWith("Ada"));
@@ -78,7 +78,9 @@ describe("StartPage", () => {
     renderStartPage();
 
     await user.type(screen.getByLabelText("DITT SMEKNAMN"), "Ada");
-    await user.click(screen.getByRole("button", { name: /starta uppdraget/i }));
+    const startButton = screen.getByRole("button", { name: /starta uppdraget/i });
+    await waitFor(() => expect(startButton).toBeEnabled());
+    await user.click(startButton);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("För många nya spelomgångar.");
     expect(screen.queryByRole("heading", { name: "Spelsidan" })).not.toBeInTheDocument();
@@ -95,20 +97,26 @@ describe("StartPage", () => {
     expect(notice).toHaveTextContent("visas offentligt");
   });
 
-  it("visar att servern startar när den sover och laddar om topplistan när den är uppe", async () => {
+  it("låser startknappen och räknar ner tills servern har vaknat", async () => {
     let wake: (response: Response) => void = () => undefined;
     vi.stubGlobal("fetch", vi.fn().mockReturnValue(
       new Promise<Response>((resolve) => { wake = resolve; }),
     ));
+    const user = userEvent.setup();
     renderStartPage();
+    await user.type(screen.getByLabelText("DITT SMEKNAMN"), "Ada");
 
     expect(await screen.findByRole("status", {}, { timeout: 4_000 }))
       .toHaveTextContent("Servern startar");
+    expect(screen.getByText(/Klar om cirka \d+ s/)).toBeInTheDocument();
+    const waitingButton = screen.getByRole("button", { name: /väntar på servern/i });
+    expect(waitingButton).toBeDisabled();
     expect(api.leaderboard).toHaveBeenCalledTimes(1);
 
     wake(new Response(null, { status: 200 }));
 
-    await waitFor(() => expect(screen.queryByText(/Servern startar/)).not.toBeInTheDocument());
+    expect(await screen.findByRole("button", { name: /starta uppdraget/i })).toBeEnabled();
+    expect(screen.queryByText(/Servern startar/)).not.toBeInTheDocument();
     expect(api.leaderboard).toHaveBeenCalledTimes(2);
   });
 
@@ -130,7 +138,9 @@ describe("StartPage", () => {
     renderStartPage();
 
     await user.type(screen.getByLabelText("DITT SMEKNAMN"), "Ada");
-    await user.click(screen.getByRole("button", { name: /starta uppdraget/i }));
+    const startButton = screen.getByRole("button", { name: /starta uppdraget/i });
+    await waitFor(() => expect(startButton).toBeEnabled());
+    await user.click(startButton);
 
     expect(await screen.findByRole("heading", { name: "Spelsidan" }, { timeout: 5_000 }))
       .toBeVisible();

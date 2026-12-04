@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { ChallengeResponse, GameType } from "../src/types";
 
+// The start button stays locked until the backend reports that it is ready.
+test.beforeEach(async ({ page }) => {
+  await page.route("**/health/ready", (route) => route.fulfill({ json: { status: "Healthy" } }));
+});
+
 const sessionId = "00000000-0000-0000-0000-000000000001";
 
 function challengeResponse(type: GameType): ChallengeResponse {

@@ -222,6 +222,43 @@ public sealed class SecurityConfigurationTests(ApiFactory factory) : IClassFixtu
         Assert.Contains("För många försök", await second.Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task SeparateFrontendReceivesBrowserPagesWhileTheApiStaysAvailable()
+    {
+        using var redirectFactory = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Deployment:FrontendUrl", "https://escape.example.vercel.app/"));
+        using var client = redirectFactory.CreateClient(
+            new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        var page = await client.GetAsync("/leaderboard?view=all");
+        Assert.Equal(HttpStatusCode.Redirect, page.StatusCode);
+        Assert.Equal(
+            "https://escape.example.vercel.app/leaderboard?view=all",
+            page.Headers.Location?.ToString());
+
+        var root = await client.GetAsync("/");
+        Assert.Equal("https://escape.example.vercel.app/", root.Headers.Location?.ToString());
+
+        var api = await client.GetAsync("/api/privacy");
+        Assert.Equal(HttpStatusCode.OK, api.StatusCode);
+        var health = await client.GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        var missingApi = await client.GetAsync("/api/does-not-exist");
+        Assert.Equal(HttpStatusCode.NotFound, missingApi.StatusCode);
+        var post = await client.PostAsync("/leaderboard", null);
+        Assert.NotEqual(HttpStatusCode.Redirect, post.StatusCode);
+    }
+
+    [Fact]
+    public void FrontendUrlMustBeAnHttpsOrigin()
+    {
+        using var invalidFactory = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Deployment:FrontendUrl", "http://escape.example.vercel.app/play"));
+
+        var exception = Assert.ThrowsAny<Exception>(() => invalidFactory.CreateClient());
+        Assert.Contains("Deployment:FrontendUrl", exception.ToString());
+    }
+
     private static string GetSingleHeader(HttpResponseMessage response, string name) =>
         Assert.Single(response.Headers.GetValues(name));
 

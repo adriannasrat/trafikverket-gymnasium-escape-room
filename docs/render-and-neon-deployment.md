@@ -94,14 +94,29 @@ policy therefore keep working unchanged.
 How the start page behaves while Render is asleep:
 
 - The page and its instructions load from Vercel's CDN immediately.
-- The page calls `/health/ready`, which wakes Render and Neon. After about
-  2.5 seconds without an answer it shows that the server is starting.
+- The page calls `/health/ready`, which wakes Render and Neon. The start
+  button stays locked until it answers. After about 2.5 seconds without an
+  answer the page shows that the server is starting, with a countdown.
+- The server cannot report how long its own start will take, so the countdown
+  is an estimate: 50 seconds at first, then the duration of the last measured
+  start in the same browser (between 15 and 120 seconds). When the estimate
+  runs out before the server answers, the page shows "Nästan klar…".
+- If the server has not answered after 150 seconds, the page says so and offers
+  a retry button.
 - Vercel waits up to 120 seconds for a proxied response, which covers a cold
   start. If starting a session still returns 502, 503 or 504, the page retries
   for up to 150 seconds. A lost connection on the player's side is reported
   immediately, as before.
 - API and health responses are sent with `Cache-Control: no-store`, so Vercel
   never caches game state.
+
+The Render blueprint sets `Deployment__FrontendUrl` to the Vercel address. Any
+browser page requested directly on the `onrender.com` address, such as `/` or
+`/leaderboard`, is then redirected to the same path on Vercel, so the demo has
+one public link. `/api`, `/health` and `/uploads` keep answering on Render,
+because the Vercel proxy and the health check depend on them. Without this
+setting, as in the local event stack, the service serves the React
+application itself.
 
 The Render blueprint sets `ReverseProxy__ForwardLimit=2`, so the session-start
 and login rate limits use the visitor's address from `X-Forwarded-For` rather

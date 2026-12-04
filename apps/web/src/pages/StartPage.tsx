@@ -52,8 +52,9 @@ export function StartPage() {
 
   useEffect(loadStartData, []);
   // A sleeping server can make the first requests fail; load again once it is up.
-  const serverStatus = useServerWake(loadStartData);
-  const serverWaking = serverStatus === "waking";
+  const server = useServerWake(loadStartData);
+  const serverReady = server.status === "ready";
+  const serverWaking = server.status === "waking";
 
   async function startWhenServerIsUp() {
     const deadline = Date.now() + 150_000;
@@ -149,25 +150,53 @@ export function StartPage() {
             <div className="grid grid-cols-[minmax(0,1fr)_auto] bg-white pt-[5px] shadow-[0_8px_24px_rgba(30,30,30,0.06)]">
               <button
                 className={`${primaryButton} min-w-[190px] max-[720px]:w-full max-[720px]:min-w-0`}
-                disabled={starting || playerName.trim().length < 2}
+                disabled={starting || !serverReady || playerName.trim().length < 2}
+                aria-describedby={serverReady ? undefined : "server-status"}
               >
                 {starting
-                  ? serverWaking ? "Väntar på servern…" : "Startar…"
-                  : "Starta uppdraget"}{" "}
+                  ? "Startar…"
+                  : serverReady || server.status === "checking"
+                    ? "Starta uppdraget"
+                    : "Väntar på servern"}{" "}
                 <ArrowRight size={18} />
               </button>
             </div>
             {serverWaking && !error && (
-              <p
-                className="mt-[9px] flex items-center justify-center gap-[6px] text-center text-[11px] text-[#565656]"
-                role="status"
+              <div
+                className="mt-[9px] flex flex-col items-center gap-1 text-center text-[11px] text-[#565656]"
+                id="server-status"
               >
-                <span
-                  className="size-2 shrink-0 animate-pulse rounded-full bg-[#d70000] motion-reduce:animate-none"
+                <p className="m-0 flex items-center gap-[6px]" role="status">
+                  <span
+                    className="size-2 shrink-0 animate-pulse rounded-full bg-[#d70000] motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                  Servern startar. Välj gärna smeknamn under tiden.
+                </p>
+                <p
+                  className={`${barlow} m-0 text-[15px] font-semibold tracking-[.04em] text-[#303030] tabular-nums`}
                   aria-hidden="true"
-                />
-                Servern startar, det kan ta upp till en minut. Välj gärna
-                smeknamn under tiden.
+                >
+                  {server.secondsRemaining > 0
+                    ? `Klar om cirka ${server.secondsRemaining} s`
+                    : "Nästan klar…"}
+                </p>
+              </div>
+            )}
+            {server.status === "unavailable" && !error && (
+              <p
+                className={`${formError} mt-[9px] flex flex-wrap items-center justify-center gap-2`}
+                id="server-status"
+                role="alert"
+              >
+                Servern svarar inte just nu.
+                <button
+                  className={`font-bold underline ${focusRing}`}
+                  type="button"
+                  onClick={server.retry}
+                >
+                  Försök igen
+                </button>
               </p>
             )}
             {error && (

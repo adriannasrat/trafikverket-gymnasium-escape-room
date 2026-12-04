@@ -209,6 +209,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
 
 var app = builder.Build();
+var frontendOrigin = ReadFrontendOrigin(app.Configuration);
 var uploadPath = app.Configuration["Uploads:Path"] ?? Path.Combine(AppContext.BaseDirectory, "uploads");
 Directory.CreateDirectory(uploadPath);
 
@@ -273,7 +274,13 @@ app.Use(async (context, next) =>
 
 // Public assets are handled before endpoint routing so a backend catch-all
 // cannot shadow an uploaded image or the compiled web application.
-app.UseStaticFiles();
+if (frontendOrigin is null)
+{
+    // Serve the compiled React application. When a separate frontend host is
+    // configured, browser pages are redirected there instead (see below).
+    app.UseStaticFiles();
+}
+
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(uploadPath),
@@ -306,7 +313,22 @@ app.MapAdminEndpoints();
 app.Map("/api/{**path}", () => Results.NotFound());
 app.Map("/health/{**path}", () => Results.NotFound());
 app.Map("/uploads/{**path}", () => Results.NotFound());
-app.MapFallbackToFile("index.html");
+if (frontendOrigin is null)
+{
+    app.MapFallbackToFile("index.html");
+}
+else
+{
+    // The frontend host only forwards /api, /health and /uploads here, so any
+    // other request reached this service directly. Send the visitor to the
+    // public frontend address, keeping the path, so there is one public link.
+    app.MapFallback((HttpContext context) =>
+        HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)
+            ? Results.Redirect(
+                $"{frontendOrigin}{context.Request.Path}{context.Request.QueryString}",
+                permanent: false)
+            : Results.NotFound());
+}
 
 if (!app.Environment.IsEnvironment("Testing"))
 {
@@ -315,5 +337,26 @@ if (!app.Environment.IsEnvironment("Testing"))
 }
 
 app.Run();
+
+static string? ReadFrontendOrigin(IConfiguration configuration)
+{
+    var configured = configuration["Deployment:FrontendUrl"];
+    if (string.IsNullOrWhiteSpace(configured))
+    {
+        return null;
+    }
+
+    if (!Uri.TryCreate(configured, UriKind.Absolute, out var uri) ||
+        uri.Scheme != Uri.UriSchemeHttps ||
+        uri.AbsolutePath != "/" ||
+        !string.IsNullOrEmpty(uri.Query) ||
+        !string.IsNullOrEmpty(uri.Fragment))
+    {
+        throw new InvalidOperationException(
+            "Deployment:FrontendUrl must be an https origin without a path, for example https://example.vercel.app.");
+    }
+
+    return uri.GetLeftPart(UriPartial.Authority);
+}
 
 public partial class Program;

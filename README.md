@@ -57,9 +57,10 @@ Each completed challenge awards 100–1,000 points based on the remaining challe
 The portfolio demo serves the React application from Vercel's CDN, so the page
 opens immediately. Vercel proxies `/api`, `/health` and `/uploads` to the
 ASP.NET Core service on Render Free, which stores its data in Neon PostgreSQL.
-If Render is asleep, the start page wakes it in the background and shows that
-the server is starting while the player chooses a nickname. An external
-keep-alive ping keeps the service awake most of the time. Use a nickname rather than a full name; demo results are removed
+If Render is asleep, the start page wakes it in the background, keeps the start
+button locked and shows an estimated countdown while the player chooses a
+nickname. The Render address itself redirects visitors to the Vercel address,
+so the demo has a single public link. Use a nickname rather than a full name; demo results are removed
 automatically after 30 days and can also be cleared by an administrator.
 
 ## Architecture

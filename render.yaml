@@ -18,6 +18,10 @@ services:
         value: 10000
       - key: Deployment__Public
         value: "true"
+      # Browser pages opened on the Render address redirect to the public
+      # Vercel frontend; /api, /health and /uploads keep working for its proxy.
+      - key: Deployment__FrontendUrl
+        value: https://trafikverket-escape-room.vercel.app
       - key: Deployment__PublicDomain
         fromService:
           name: trafikverket-gymnasium-escape-room

@@ -466,6 +466,10 @@ for (const gameType of ["Sorting", "WordAssembly"] as const) {
     const card = gameType === "Sorting"
       ? page.getByRole("button", { name: "Tågtrafikledning" })
       : page.getByRole("button", { name: /Dra orddelen System/ });
+    // Wait until the challenge has finished loading, so the card is not
+    // replaced by a re-render between finding it and dragging it.
+    await expect(card).toBeVisible();
+    await page.waitForLoadState("networkidle");
     await card.scrollIntoViewIfNeeded();
     const box = await card.boundingBox();
     if (!box) throw new Error("Kortet syns inte.");

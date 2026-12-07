@@ -6,9 +6,13 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from "@dnd-kit/core";
 import { ArrowLeft, ArrowRight, Check, GripVertical, X } from "lucide-react";
+import { useState } from "react";
 import { barlow, cx, focusRing } from "../uiStyles";
+import { BodyDragOverlay } from "./BodyDragOverlay";
+import { dropUnderPointer } from "./dropUnderPointer";
 
 type WordPart = { id: string; text: string };
 
@@ -60,13 +64,9 @@ function WordPartCard({
         correct && "!border-[#23845e] !bg-[#eaf6f0] shadow-[0_6px_18px_rgba(35,132,94,0.12)]",
         incorrect && "!border-[#c7352d] !bg-[#fde8e6] shadow-[0_6px_18px_rgba(199,53,45,0.12)]",
         droppable.isOver && !disabled && "!border-[#d70000] !bg-[#fffafa]",
-        draggable.isDragging && "z-50 opacity-80 shadow-[0_16px_35px_rgba(25,25,25,0.2)]",
+        // The part stays in place; BodyDragOverlay draws the moving copy.
+        draggable.isDragging && "border-dashed opacity-40",
       )}
-      style={{
-        transform: draggable.transform
-          ? `translate3d(${draggable.transform.x}px, ${draggable.transform.y}px, 0)`
-          : undefined,
-      }}
     >
       <button
         className={cx(
@@ -129,6 +129,7 @@ export function WordAssemblyBoard({
   onReorder,
 }: WordAssemblyBoardProps) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const [draggingPartId, setDraggingPartId] = useState<string | null>(null);
   const orderedParts = order
     .map((id) => parts.find((part) => part.id === id))
     .filter((part): part is WordPart => part !== undefined);
@@ -138,13 +139,26 @@ export function WordAssemblyBoard({
     onReorder(moveItem(order, from, to));
   }
 
+  function handleDragStart(event: DragStartEvent) {
+    setDraggingPartId(String(event.active.id));
+  }
+
   function handleDragEnd(event: DragEndEvent) {
+    setDraggingPartId(null);
     if (!event.over || event.active.id === event.over.id) return;
     reorder(order.indexOf(String(event.active.id)), order.indexOf(String(event.over.id)));
   }
 
+  const draggingPart = orderedParts.find((part) => part.id === draggingPartId);
+
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={dropUnderPointer}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={() => setDraggingPartId(null)}
+    >
       <section aria-label="Orddelar i vald ordning">
         <div className="mb-4 border-l-[3px] border-[#d70000] bg-[#fffafa] px-4 py-3 text-[11px] leading-[1.55] text-[#555]">
           Dra delarna till rätt plats. På en mindre skärm kan du även använda pilarna under varje del.
@@ -170,6 +184,20 @@ export function WordAssemblyBoard({
           </p>
         </div>
       </section>
+      <BodyDragOverlay>
+        {draggingPart && (
+          <div className="grid h-full cursor-grabbing grid-cols-[42px_minmax(0,1fr)] border-2 border-[#d70000] bg-white shadow-[0_16px_35px_rgba(25,25,25,0.2)] max-[560px]:grid-cols-[38px_minmax(0,1fr)]">
+            <span className="grid place-items-center border-r border-[#dedede] bg-[#f5f5f5] text-[#777]">
+              <GripVertical size={19} />
+            </span>
+            <span className="grid place-items-center px-4 py-3 text-center">
+              <span className={`${barlow} text-[clamp(25px,3vw,35px)] leading-none font-bold text-[#202020] uppercase`}>
+                {draggingPart.text}
+              </span>
+            </span>
+          </div>
+        )}
+      </BodyDragOverlay>
     </DndContext>
   );
 }

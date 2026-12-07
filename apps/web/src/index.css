@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/*
+ * Content that sticks out to the right (for example a dragged card) must never
+ * make the page wider than the screen. On phones a wider page also widens the
+ * layout viewport, which moves fixed overlays such as the score and life
+ * animations off centre. `clip` does this without creating a scroll container,
+ * so sticky elements keep working.
+ */
+html,
+body {
+  overflow-x: clip;
+}
+
 @keyframes score-burst {
   0% {
     opacity: 0;

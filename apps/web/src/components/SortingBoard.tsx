@@ -6,12 +6,41 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from "@dnd-kit/core";
 import { Check, GripVertical, Layers3, MousePointer2, X } from "lucide-react";
 import { useState } from "react";
 import { barlow, cx, focusRing } from "../uiStyles";
+import { BodyDragOverlay } from "./BodyDragOverlay";
+import { dropUnderPointer } from "./dropUnderPointer";
 
 type SortingCard = { id: string; text: string };
+
+type CardState = { selected: boolean; correct: boolean; incorrect: boolean };
+
+function cardClassName({ selected, correct, incorrect }: CardState) {
+  return cx(
+    "flex min-h-[52px] items-center gap-2 border bg-white px-3 py-2 text-left text-[12px] font-bold text-[#202020] shadow-[0_3px_10px_rgba(25,25,25,0.06)]",
+    selected && !correct && !incorrect && "!border-2 !border-[#d70000] !bg-[#fffafa] !px-[11px] !py-[7px] !text-[#a32620]",
+    correct && "!border-2 !border-[#23845e] !bg-[#eaf6f0] !px-[11px] !py-[7px] !text-[#176b4c] shadow-[0_4px_14px_rgba(35,132,94,0.12)]",
+    incorrect && "!border-2 !border-[#c7352d] !bg-[#fde8e6] !px-[11px] !py-[7px] !text-[#8f2424] shadow-[0_4px_14px_rgba(199,53,45,0.14)]",
+  );
+}
+
+function CardFace({ card, correct, incorrect }: { card: SortingCard; correct: boolean; incorrect: boolean }) {
+  return (
+    <>
+      {correct ? (
+        <Check className="size-4 shrink-0 text-[#23845e]" />
+      ) : incorrect ? (
+        <X className="size-4 shrink-0 text-[#c7352d]" />
+      ) : (
+        <GripVertical className="size-4 shrink-0 text-[#888]" />
+      )}
+      <span>{card.text}</span>
+    </>
+  );
+}
 
 type SortingBoardProps = {
   cards: SortingCard[];
@@ -38,7 +67,7 @@ function SortingCardButton({
   disabled: boolean;
   onSelect: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: card.id,
     disabled,
   });
@@ -48,19 +77,13 @@ function SortingCardButton({
       ref={setNodeRef}
       type="button"
       className={cx(
-        `flex min-h-[52px] touch-none items-center gap-2 border bg-white px-3 py-2 text-left text-[12px] font-bold text-[#202020] shadow-[0_3px_10px_rgba(25,25,25,0.06)] ${focusRing}`,
+        cardClassName({ selected, correct, incorrect }),
+        `touch-none ${focusRing}`,
         !disabled && "cursor-grab active:cursor-grabbing",
-        selected && !correct && !incorrect && "!border-2 !border-[#d70000] !bg-[#fffafa] !px-[11px] !py-[7px] !text-[#a32620]",
-        correct && "!border-2 !border-[#23845e] !bg-[#eaf6f0] !px-[11px] !py-[7px] !text-[#176b4c] shadow-[0_4px_14px_rgba(35,132,94,0.12)]",
-        incorrect && "!border-2 !border-[#c7352d] !bg-[#fde8e6] !px-[11px] !py-[7px] !text-[#8f2424] shadow-[0_4px_14px_rgba(199,53,45,0.14)]",
-        isDragging && "z-50 opacity-80 shadow-[0_14px_32px_rgba(25,25,25,0.18)]",
+        // The card itself stays in place; BodyDragOverlay draws the moving copy.
+        isDragging && "border-dashed opacity-40",
         disabled && "cursor-default",
       )}
-      style={{
-        transform: transform
-          ? `translate3d(${transform.x}px, ${transform.y}px, 0)`
-          : undefined,
-      }}
       onClick={(event) => {
         event.stopPropagation();
         if (!disabled) onSelect();
@@ -68,14 +91,7 @@ function SortingCardButton({
       {...listeners}
       {...attributes}
     >
-      {correct ? (
-        <Check className="size-4 shrink-0 text-[#23845e]" />
-      ) : incorrect ? (
-        <X className="size-4 shrink-0 text-[#c7352d]" />
-      ) : (
-        <GripVertical className="size-4 shrink-0 text-[#888]" />
-      )}
-      <span>{card.text}</span>
+      <CardFace card={card} correct={correct} incorrect={incorrect} />
     </button>
   );
 }
@@ -176,6 +192,7 @@ export function SortingBoard({
   onMove,
 }: SortingBoardProps) {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [draggingCardId, setDraggingCardId] = useState<string | null>(null);
   const [cardOrder] = useState(() =>
     [...cards]
       .sort(() => Math.random() - 0.5)
@@ -192,11 +209,18 @@ export function SortingBoard({
     setSelectedCardId(null);
   }
 
+  function handleDragStart(event: DragStartEvent) {
+    setDraggingCardId(String(event.active.id));
+  }
+
   function handleDragEnd(event: DragEndEvent) {
+    setDraggingCardId(null);
     const category = event.over?.data.current?.category;
     if (!event.over || (category !== null && typeof category !== "string")) return;
     place(String(event.active.id), category);
   }
+
+  const draggingCard = orderedCards.find((card) => card.id === draggingCardId);
 
   const zones = [...categories.map((category, index) => ({
     id: `sorting-category-${index}`,
@@ -204,7 +228,13 @@ export function SortingBoard({
   })), { id: "sorting-pool", category: null }];
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={dropUnderPointer}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={() => setDraggingCardId(null)}
+    >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-l-[3px] border-[#d70000] bg-[#fffafa] px-4 py-3 text-[11px] text-[#555]">
         <span>Dra korten till rätt område, eller välj ett kort och tryck på <strong>Placera här</strong>.</span>
         <strong className="text-[#a32620]">Bluffkorten ska ligga kvar.</strong>
@@ -231,6 +261,26 @@ export function SortingBoard({
           );
         })}
       </div>
+      <BodyDragOverlay>
+        {draggingCard && (
+          <div
+            className={cx(
+              cardClassName({
+                selected: selectedCardId === draggingCard.id,
+                correct: correctIds.has(draggingCard.id),
+                incorrect: incorrectIds.has(draggingCard.id),
+              }),
+              "cursor-grabbing shadow-[0_14px_32px_rgba(25,25,25,0.18)]",
+            )}
+          >
+            <CardFace
+              card={draggingCard}
+              correct={correctIds.has(draggingCard.id)}
+              incorrect={incorrectIds.has(draggingCard.id)}
+            />
+          </div>
+        )}
+      </BodyDragOverlay>
     </DndContext>
   );
 }

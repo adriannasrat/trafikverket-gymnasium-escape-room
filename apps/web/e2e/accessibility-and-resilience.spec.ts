@@ -455,3 +455,31 @@ test("svarsalternativ visar en synlig fokusmarkering för tangentbord", async ({
   expect(outline.style).not.toBe("none");
   expect(outline.width).not.toBe("0px");
 });
+
+for (const gameType of ["Sorting", "WordAssembly"] as const) {
+  test(`${gameType}: ett kort som dras förbi högerkanten gör inte sidan bredare`, async ({ page }) => {
+    await page.route(`**/api/sessions/${sessionId}/current-challenge`, (route) =>
+      route.fulfill({ json: layoutChallenge(gameType) }));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/play/${sessionId}`);
+
+    const card = gameType === "Sorting"
+      ? page.getByRole("button", { name: "Tågtrafikledning" })
+      : page.getByRole("button", { name: /Dra orddelen System/ });
+    await card.scrollIntoViewIfNeeded();
+    const box = await card.boundingBox();
+    if (!box) throw new Error("Kortet syns inte.");
+    const board = page.locator("main");
+    const boardWidth = (await board.boundingBox())?.width;
+
+    await page.mouse.move(box.x + 20, box.y + box.height / 2);
+    await page.mouse.down();
+    for (let x = box.x + 20; x <= 1280 + 600; x += 60) {
+      await page.mouse.move(x, box.y + box.height / 2);
+    }
+
+    await expectNoHorizontalOverflow(page);
+    expect((await board.boundingBox())?.width).toBe(boardWidth);
+    await page.mouse.up();
+  });
+}

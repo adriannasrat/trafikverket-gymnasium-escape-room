@@ -37,12 +37,18 @@ public sealed class CurrentChallengeResponseBuilder(AppDbContext db)
             .Select(game => game.Id)
             .ToListAsync(cancellationToken);
 
-        var payload = await BuildGamePayloadAsync(
-            session,
-            challenge,
-            awaitingNext,
-            startedAt,
-            cancellationToken);
+        // After a wrong answer the clock is paused until the player chooses to
+        // try again. The challenge content is withheld during that pause so it
+        // cannot be studied without the clock running.
+        var contentHidden = retryRequired;
+        var payload = contentHidden
+            ? HiddenGamePayload(challenge.Game.Type)
+            : await BuildGamePayloadAsync(
+                session,
+                challenge,
+                awaitingNext,
+                startedAt,
+                cancellationToken);
 
         return new CurrentChallengeResponse(
             Completed: false,
@@ -61,8 +67,10 @@ public sealed class CurrentChallengeResponseBuilder(AppDbContext db)
                 challenge.Game.Type.ToString()),
             Challenge: new SessionChallengeResponse(
                 challenge.Id,
-                challenge.Prompt,
-                challenge.Game.Type.SupportsChallengeImages() ? challenge.ImagePath : null,
+                contentHidden ? string.Empty : challenge.Prompt,
+                contentHidden || !challenge.Game.Type.SupportsChallengeImages()
+                    ? null
+                    : challenge.ImagePath,
                 activeGameIds.IndexOf(challenge.GameId) + 1,
                 activeGameIds.Count,
                 challengeIds.IndexOf(challenge.Id) + 1,
@@ -74,17 +82,35 @@ public sealed class CurrentChallengeResponseBuilder(AppDbContext db)
                 limit,
                 startedAt,
                 Math.Max(0, limit - elapsed.TotalSeconds - currentPenalty / 1000d),
-                challenge.Game.Type == GameType.Hangman
+                contentHidden || challenge.Game.Type == GameType.Hangman
                     ? []
                     : challenge.Options
                         .OrderBy(option => option.SortOrder)
                         .Select(option => new ChallengeOptionResponse(option.Id, option.Text))
-                        .ToList()),
+                        .ToList(),
+                contentHidden),
             Matching: payload.Matching,
             Sorting: payload.Sorting,
             WordAssembly: payload.WordAssembly,
             Hangman: payload.Hangman);
     }
+
+    /// <summary>
+    /// Empty but well-formed game data, so clients keep a valid shape while
+    /// the content is withheld during a pause.
+    /// </summary>
+    private static GameChallengePayload HiddenGamePayload(GameType type) => type switch
+    {
+        GameType.Matching => new GameChallengePayload(
+            Matching: new MatchingGameResponse([], [])),
+        GameType.Sorting => new GameChallengePayload(
+            Sorting: new SortingGameResponse([], [])),
+        GameType.WordAssembly => new GameChallengePayload(
+            WordAssembly: new WordAssemblyGameResponse([])),
+        GameType.Hangman => new GameChallengePayload(
+            Hangman: new HangmanStateResponse([], [], 0, HangmanRules.MaximumMistakes, false)),
+        _ => new GameChallengePayload()
+    };
 
     private async Task<GameChallengePayload> BuildGamePayloadAsync(
         GameSession session,

@@ -1,8 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { BrandHeader } from "../components/BrandHeader";
 import { LoadingScreen } from "../components/LoadingScreen";
 import { MissionRoute } from "../components/MissionRoute";
+import { ChallengePaused } from "../features/gameplay/components/ChallengePaused";
 import { GameCompletion } from "../features/gameplay/components/GameCompletion";
 import { GameError } from "../features/gameplay/components/GameError";
 import { GameFailure } from "../features/gameplay/components/GameFailure";
@@ -122,6 +123,21 @@ export function GamePage() {
     onClearFeedback: clearExternalFeedback,
   });
 
+  const retryResetRef = useRef<(() => void) | null>(null);
+  const registerRetryReset = useCallback((reset: (() => void) | null) => {
+    retryResetRef.current = reset;
+  }, []);
+
+  const retryPausedChallenge = useCallback(async () => {
+    const contentHidden = session.data?.challenge.contentHidden ?? false;
+    await challengeRetry.retry();
+    // Clear the wrong selection and its message, as the game's own retry does.
+    retryResetRef.current?.();
+    // A page reloaded during the pause received no challenge content from the
+    // server, so fetch it now that the clock is running again.
+    if (contentHidden) await session.loadChallenge();
+  }, [challengeRetry, session]);
+
   const reloadChallenge = useCallback(async (feedback?: GameFeedbackMessage) => {
     await session.loadChallenge();
     if (feedback) notice.showFeedback(feedback);
@@ -168,6 +184,7 @@ export function GamePage() {
   const externalFeedback = notice.feedback
     ?? navigation.feedback
     ?? timeout.feedback;
+  const paused = session.data.challenge.retryRequired;
 
   return (
     <div className="min-h-screen bg-[#f5f5f5]">
@@ -187,31 +204,43 @@ export function GamePage() {
           total={session.data.challenge.total}
         />
         <main className="mx-auto w-full max-w-[1120px] p-[clamp(34px,4.5vw,68px)] max-[720px]:px-5 max-[720px]:pt-[34px] max-[720px]:pb-[42px]">
-          <GameHeading data={session.data} />
-          <GameRenderer
-            key={session.revision}
-            data={session.data}
-            sessionId={sessionId}
-            remaining={timer.remaining}
-            awaitingNext={timer.awaitingNext}
-            timingOut={timeout.timingOut}
-            externalFeedback={externalFeedback}
-            nextActionLabel={navigation.nextActionLabel}
-            navigating={navigation.navigating}
-            onClearExternalFeedback={clearExternalFeedback}
-            onElapsedChange={timer.setElapsed}
-            onProgressChange={handleProgressChange}
-            onChallengeComplete={timer.completeChallenge}
-            onSessionComplete={session.markCompleted}
-            onRestartChallenge={restartChallenge}
-            onPauseChallenge={pauseChallenge}
-            onRetryChallenge={challengeRetry.retry}
-            retryingChallenge={challengeRetry.retrying}
-            onUpdateProgress={session.updateProgress}
-            onReplaceData={session.replaceData}
-            onReloadChallenge={reloadChallenge}
-            onNextChallenge={navigation.goToNextChallenge}
-          />
+          {paused && (
+            <ChallengePaused
+              livesRemaining={livesRemaining}
+              retrying={challengeRetry.retrying}
+              onRetry={retryPausedChallenge}
+            />
+          )}
+          {/* Kept mounted while paused so a board keeps the player's moves,
+              but hidden and inert so the question cannot be read or used. */}
+          <div hidden={paused} inert={paused}>
+            <GameHeading data={session.data} />
+            <GameRenderer
+              key={session.revision}
+              data={session.data}
+              sessionId={sessionId}
+              remaining={timer.remaining}
+              awaitingNext={timer.awaitingNext}
+              timingOut={timeout.timingOut}
+              externalFeedback={externalFeedback}
+              nextActionLabel={navigation.nextActionLabel}
+              navigating={navigation.navigating}
+              onClearExternalFeedback={clearExternalFeedback}
+              onElapsedChange={timer.setElapsed}
+              onProgressChange={handleProgressChange}
+              onChallengeComplete={timer.completeChallenge}
+              onSessionComplete={session.markCompleted}
+              onRestartChallenge={restartChallenge}
+              onPauseChallenge={pauseChallenge}
+              onRetryChallenge={challengeRetry.retry}
+              onRegisterRetryReset={registerRetryReset}
+              retryingChallenge={challengeRetry.retrying}
+              onUpdateProgress={session.updateProgress}
+              onReplaceData={session.replaceData}
+              onReloadChallenge={reloadChallenge}
+              onNextChallenge={navigation.goToNextChallenge}
+            />
+          </div>
         </main>
       </div>
     </div>

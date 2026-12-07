@@ -4,6 +4,7 @@ import { api } from "../../../lib/api";
 import type { GameRuntimeProps } from "../types";
 import { GameActionArea } from "../components/GameFeedback";
 import { GameChallengeTimer } from "../components/GameChallengeTimer";
+import { useRetryReset } from "../hooks/useRetryReset";
 
 export function SortingGame({
   data,
@@ -21,6 +22,7 @@ export function SortingGame({
   onRestartChallenge,
   onPauseChallenge,
   onRetryChallenge,
+  onRegisterRetryReset,
   retryingChallenge,
   onUpdateProgress,
   onNextChallenge,
@@ -108,11 +110,16 @@ export function SortingGame({
     }
   }
 
+  function resetAfterRetry() {
+    setFeedback(null);
+  }
+  useRetryReset(onRegisterRetryReset, resetAfterRetry);
+
   async function retryAttempt() {
     setSubmitting(true);
     try {
       await onRetryChallenge();
-      setFeedback(null);
+      resetAfterRetry();
     } catch (caught) {
       setFeedback({
         correct: false,

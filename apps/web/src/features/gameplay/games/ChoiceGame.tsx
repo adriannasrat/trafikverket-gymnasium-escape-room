@@ -4,6 +4,7 @@ import { api } from "../../../lib/api";
 import type { GameRuntimeProps } from "../types";
 import { GameActionArea } from "../components/GameFeedback";
 import { GameChallengeTimer } from "../components/GameChallengeTimer";
+import { useRetryReset } from "../hooks/useRetryReset";
 
 type ChoiceGameProps = GameRuntimeProps<"Quiz" | "TrueFalse"> & {
   variant: "multiple-choice" | "true-false";
@@ -26,6 +27,7 @@ export function ChoiceGame({
   onSessionComplete,
   onPauseChallenge,
   onRetryChallenge,
+  onRegisterRetryReset,
   retryingChallenge,
   onNextChallenge,
 }: ChoiceGameProps) {
@@ -67,12 +69,17 @@ export function ChoiceGame({
     }
   }
 
+  function resetAfterRetry() {
+    setSelected("");
+    setFeedback(null);
+  }
+  useRetryReset(onRegisterRetryReset, resetAfterRetry);
+
   async function retryAttempt() {
     setSubmitting(true);
     try {
       await onRetryChallenge();
-      setSelected("");
-      setFeedback(null);
+      resetAfterRetry();
     } catch (caught) {
       setFeedback({
         correct: false,

@@ -27,6 +27,55 @@ public sealed class SessionFlowTests(ApiFactory factory) : IClassFixture<ApiFact
     }
 
     [Fact]
+    public async Task ChallengeContentIsHiddenWhileTheClockIsPausedAfterAWrongAnswer()
+    {
+        var started = await client.PostAsJsonAsync("/api/sessions/", new { playerName = "Pausspelaren" });
+        var session = await started.Content.ReadFromJsonAsync<SessionResponse>();
+        Assert.NotNull(session);
+        var challenge = await client.GetFromJsonAsync<ChallengeResponse>(
+            $"/api/sessions/{session.Id}/current-challenge");
+        Assert.NotNull(challenge);
+        Assert.False(challenge.Challenge.ContentHidden);
+        Assert.False(string.IsNullOrWhiteSpace(challenge.Challenge.Prompt));
+        Assert.NotEmpty(challenge.Challenge.Options);
+
+        Guid wrongOptionId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            wrongOptionId = await scope.ServiceProvider.GetRequiredService<AppDbContext>()
+                .ChallengeOptions
+                .Where(option => option.ChallengeId == challenge.Challenge.Id && !option.IsCorrect)
+                .Select(option => option.Id)
+                .FirstAsync();
+        }
+
+        var wrong = await client.PostAsJsonAsync(
+            $"/api/sessions/{session.Id}/answers",
+            new { challengeId = challenge.Challenge.Id, optionId = wrongOptionId });
+        wrong.EnsureSuccessStatusCode();
+
+        var paused = await client.GetFromJsonAsync<ChallengeResponse>(
+            $"/api/sessions/{session.Id}/current-challenge");
+        Assert.NotNull(paused);
+        Assert.True(paused.Challenge.RetryRequired);
+        Assert.True(paused.Challenge.ContentHidden);
+        Assert.Equal(string.Empty, paused.Challenge.Prompt);
+        Assert.Null(paused.Challenge.ImagePath);
+        Assert.Empty(paused.Challenge.Options);
+        Assert.Equal(challenge.Challenge.Id, paused.Challenge.Id);
+        Assert.Equal(4, paused.LivesRemaining);
+
+        await RetryChallengeAsync(session.Id, challenge.Challenge.Id);
+
+        var resumed = await client.GetFromJsonAsync<ChallengeResponse>(
+            $"/api/sessions/{session.Id}/current-challenge");
+        Assert.NotNull(resumed);
+        Assert.False(resumed.Challenge.ContentHidden);
+        Assert.Equal(challenge.Challenge.Prompt, resumed.Challenge.Prompt);
+        Assert.Equal(challenge.Challenge.Options.Count, resumed.Challenge.Options.Count);
+    }
+
+    [Fact]
     public async Task PlayerCanCompleteActiveGameAndReachLeaderboard()
     {
         var started = await client.PostAsJsonAsync("/api/sessions/", new { playerName = "Testspelaren" });
@@ -786,7 +835,9 @@ public sealed class SessionFlowTests(ApiFactory factory) : IClassFixture<ApiFact
         string? ImagePath,
         int PixelRevealCount,
         bool RetryRequired,
-        List<OptionBody> Options);
+        List<OptionBody> Options,
+        string Prompt = "",
+        bool ContentHidden = false);
     private sealed record MatchingBody(
         List<MatchingScenarioBody> Scenarios,
         List<MatchingDestinationBody> Destinations);

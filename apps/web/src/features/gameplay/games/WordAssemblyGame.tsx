@@ -4,6 +4,7 @@ import { api } from "../../../lib/api";
 import type { GameRuntimeProps } from "../types";
 import { GameActionArea } from "../components/GameFeedback";
 import { GameChallengeTimer } from "../components/GameChallengeTimer";
+import { useRetryReset } from "../hooks/useRetryReset";
 
 export function WordAssemblyGame({
   data,
@@ -20,6 +21,7 @@ export function WordAssemblyGame({
   onChallengeComplete,
   onPauseChallenge,
   onRetryChallenge,
+  onRegisterRetryReset,
   retryingChallenge,
   onReloadChallenge,
   onNextChallenge,
@@ -84,11 +86,16 @@ export function WordAssemblyGame({
     }
   }
 
+  function resetAfterRetry() {
+    setFeedback(null);
+  }
+  useRetryReset(onRegisterRetryReset, resetAfterRetry);
+
   async function retryAttempt() {
     setSubmitting(true);
     try {
       await onRetryChallenge();
-      setFeedback(null);
+      resetAfterRetry();
     } catch (caught) {
       setFeedback({
         correct: false,

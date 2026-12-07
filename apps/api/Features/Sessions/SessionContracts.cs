@@ -77,7 +77,8 @@ public sealed record SessionChallengeResponse(
     int TimeLimitSeconds,
     DateTimeOffset ChallengeStartedAtUtc,
     double SecondsRemaining,
-    List<ChallengeOptionResponse> Options);
+    List<ChallengeOptionResponse> Options,
+    bool ContentHidden = false);
 
 public sealed record ChallengeOptionResponse(Guid Id, string Text);
 public sealed record MatchingScenarioResponse(

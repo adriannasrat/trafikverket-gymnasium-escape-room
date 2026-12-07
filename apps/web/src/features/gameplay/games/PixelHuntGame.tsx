@@ -5,6 +5,7 @@ import { api } from "../../../lib/api";
 import type { GameRuntimeProps } from "../types";
 import { GameActionArea } from "../components/GameFeedback";
 import { GameChallengeTimer } from "../components/GameChallengeTimer";
+import { useRetryReset } from "../hooks/useRetryReset";
 
 export function PixelHuntGame({
   data,
@@ -23,6 +24,7 @@ export function PixelHuntGame({
   onRestartChallenge,
   onPauseChallenge,
   onRetryChallenge,
+  onRegisterRetryReset,
   retryingChallenge,
   onNextChallenge,
 }: GameRuntimeProps<"PixelHunt">) {
@@ -92,13 +94,18 @@ export function PixelHuntGame({
     }
   }
 
+  function resetAfterRetry() {
+    setSelected("");
+    setRevealCount(0);
+    setFeedback(null);
+  }
+  useRetryReset(onRegisterRetryReset, resetAfterRetry);
+
   async function retryAttempt() {
     setSubmitting(true);
     try {
       await onRetryChallenge();
-      setSelected("");
-      setRevealCount(0);
-      setFeedback(null);
+      resetAfterRetry();
     } catch (caught) {
       setFeedback({
         correct: false,

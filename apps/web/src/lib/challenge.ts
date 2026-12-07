@@ -20,6 +20,7 @@ function progressFrom(response: ChallengeResponse): ChallengeProgress {
       challenge.currentChallengePenaltyMilliseconds,
     awaitingNext: challenge.awaitingNext,
     retryRequired: challenge.retryRequired,
+    contentHidden: challenge.contentHidden ?? false,
     challengeStartedAtUtc: challenge.challengeStartedAtUtc,
     secondsRemaining: challenge.secondsRemaining,
   };

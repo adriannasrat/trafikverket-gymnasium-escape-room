@@ -65,6 +65,8 @@ export type ChallengeProgress = {
   currentChallengePenaltyMilliseconds: number
   awaitingNext: boolean
   retryRequired: boolean
+  /** True when the server withheld the content because the clock is paused. */
+  contentHidden?: boolean
   challengeStartedAtUtc: string
   secondsRemaining: number
 }

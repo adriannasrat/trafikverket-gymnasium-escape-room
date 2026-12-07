@@ -68,6 +68,7 @@ function runtimeProps(): GameRuntimeProps<"Quiz"> {
     onRestartChallenge: vi.fn(),
     onPauseChallenge: vi.fn(),
     onRetryChallenge: vi.fn().mockResolvedValue(undefined),
+    onRegisterRetryReset: vi.fn(),
     retryingChallenge: false,
     onUpdateProgress: vi.fn(),
     onReplaceData: vi.fn(),

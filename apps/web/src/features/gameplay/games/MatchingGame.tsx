@@ -4,6 +4,7 @@ import { api } from "../../../lib/api";
 import type { GameRuntimeProps } from "../types";
 import { GameActionArea } from "../components/GameFeedback";
 import { GameChallengeTimer } from "../components/GameChallengeTimer";
+import { useRetryReset } from "../hooks/useRetryReset";
 
 export function MatchingGame({
   data,
@@ -21,6 +22,7 @@ export function MatchingGame({
   onRestartChallenge,
   onPauseChallenge,
   onRetryChallenge,
+  onRegisterRetryReset,
   retryingChallenge,
   onNextChallenge,
 }: GameRuntimeProps<"Matching">) {
@@ -127,12 +129,17 @@ export function MatchingGame({
     }
   }
 
+  function resetAfterRetry() {
+    setActiveScenarioId(null);
+    setFeedback(null);
+  }
+  useRetryReset(onRegisterRetryReset, resetAfterRetry);
+
   async function retryAttempt() {
     setSubmitting(true);
     try {
       await onRetryChallenge();
-      setActiveScenarioId(null);
-      setFeedback(null);
+      resetAfterRetry();
     } catch (caught) {
       setFeedback({
         correct: false,

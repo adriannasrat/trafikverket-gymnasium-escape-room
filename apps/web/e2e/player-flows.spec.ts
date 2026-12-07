@@ -155,10 +155,10 @@ test("en spelare utan liv kan börja om med samma namn", async ({ page }) => {
     .toBeVisible();
 });
 
-test("ett fel svar pausar tiden tills spelaren försöker igen", async ({ page }) => {
+test("ett fel svar pausar tiden och döljer uppdraget tills spelaren försöker igen", async ({ page }) => {
   const quiz = challengeResponse("Quiz");
   quiz.challenge.options = [
-    { id: "wrong", text: "Fel svar" },
+    { id: "wrong", text: "Felaktigt alternativ" },
     { id: "correct", text: "Rätt svar" },
   ];
   await mockCurrentChallenge(page, quiz);
@@ -193,15 +193,58 @@ test("ett fel svar pausar tiden tills spelaren försöker igen", async ({ page }
   });
 
   await page.goto(`/play/${sessionId}`);
-  await page.getByText("Fel svar", { exact: true }).click();
+  await page.getByText("Felaktigt alternativ", { exact: true }).click();
   await page.getByRole("button", { name: "Bekräfta svar" }).click();
 
-  await expect(page.getByRole("button", { name: "Försök igen" })).toBeVisible();
-  await expect(page.getByText("241 SEK")).toBeVisible();
-  await page.waitForTimeout(250);
-  await expect(page.getByText("241 SEK")).toBeVisible();
-  await page.getByRole("button", { name: "Försök igen" }).click();
+  // While paused only the pause panel is shown; the question is hidden.
+  await expect(page.getByRole("heading", { name: "Fel svar" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Fel svar" }).getByText("4 liv kvar")).toBeVisible();
+  const retry = page.getByRole("button", { name: "Försök igen" });
+  await expect(retry).toBeFocused();
+  await expect(page.getByText("Uppgift för Quiz")).toBeHidden();
+  await expect(page.getByText("Felaktigt alternativ")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Bekräfta svar" })).toBeHidden();
+
+  await retry.click();
+  await expect(page.getByRole("heading", { name: "Fel svar" })).toBeHidden();
+  await expect(page.getByText("Uppgift för Quiz")).toBeVisible();
+  await expect(page.getByText(/^\d+ SEK$/)).toBeVisible();
+  // The wrong selection and its message are cleared for the next attempt.
+  await expect(page.getByText("Det var inte rätt svar.", { exact: false })).toBeHidden();
   await expect(page.getByRole("button", { name: "Bekräfta svar" })).toBeDisabled();
+});
+
+test("en omladdad sida under pausen hämtar uppdraget först efter Försök igen", async ({ page }) => {
+  const visible = challengeResponse("Quiz");
+  const hidden = challengeResponse("Quiz");
+  hidden.challenge.retryRequired = true;
+  hidden.challenge.contentHidden = true;
+  hidden.challenge.prompt = "";
+  hidden.challenge.options = [];
+  hidden.livesRemaining = 3;
+  let current = hidden;
+  await page.route(`**/api/sessions/${sessionId}/current-challenge`, (route) =>
+    route.fulfill({ json: current }));
+  await page.route(`**/api/sessions/${sessionId}/retry`, async (route) => {
+    current = visible;
+    await route.fulfill({
+      json: {
+        retryRequired: false,
+        challengeStartedAtUtc: new Date().toISOString(),
+        timeLimitSeconds: 300,
+        currentChallengePenaltyMilliseconds: 0,
+        secondsRemaining: 200,
+      },
+    });
+  });
+
+  await page.goto(`/play/${sessionId}`);
+  await expect(page.getByRole("heading", { name: "Fel svar" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Fel svar" }).getByText("3 liv kvar")).toBeVisible();
+
+  await page.getByRole("button", { name: "Försök igen" }).click();
+  await expect(page.getByText("Uppgift för Quiz")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Fel svar" })).toBeHidden();
 });
 
 test("timeout försöker igen när serverklockan fortfarande har tid kvar", async ({ page }) => {

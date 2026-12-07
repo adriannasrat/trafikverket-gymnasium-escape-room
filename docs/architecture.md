@@ -92,8 +92,11 @@ This shared model keeps administration, ordering and progression consistent whil
 2. The client submits an answer or game-specific action.
 3. The API reloads the session, validates ownership and checks the server deadline.
 4. A game-specific handler evaluates the action and records attempts or penalties.
-5. Correct completion pauses progression until the player explicitly continues.
-6. After the final active game, the API completes the session and exposes its verified time to the leaderboard.
+5. A wrong answer pauses the clock until the player explicitly tries again.
+   During that pause the API withholds the challenge content and the client
+   shows a pause panel instead of the challenge.
+6. Correct completion pauses progression until the player explicitly continues.
+7. After the final active game, the API completes the session and exposes its verified time to the leaderboard.
 
 ## Quality gates
 

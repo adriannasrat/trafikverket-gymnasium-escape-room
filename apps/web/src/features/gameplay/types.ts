@@ -1,3 +1,4 @@
+import type { RegisterRetryReset } from "./hooks/useRetryReset";
 import type {
   Challenge,
   ChallengeOf,
@@ -34,6 +35,8 @@ type SharedGameRuntimeProps = {
   onRestartChallenge: (restart: ChallengeRestart) => void;
   onPauseChallenge: (restart: ChallengeRestart) => void;
   onRetryChallenge: () => Promise<void>;
+  /** Registers the reset the page runs after resuming from the pause panel. */
+  onRegisterRetryReset: RegisterRetryReset;
   retryingChallenge: boolean;
   onUpdateProgress: (update: Partial<ChallengeProgress>) => void;
   onReplaceData: (data: Challenge) => void;

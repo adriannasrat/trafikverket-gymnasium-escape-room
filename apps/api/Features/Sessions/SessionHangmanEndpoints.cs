@@ -36,6 +36,11 @@ public static partial class SessionEndpoints
             return Results.Conflict(new { message = "Ordet är redan löst. Gå vidare när du är redo." });
         }
 
+        if (session.PausedAtUtc is not null)
+        {
+            return Results.Conflict(new { message = "Tryck på Försök igen innan du gissar nästa bokstav." });
+        }
+
         var challenge = await db.Challenges
             .Include(candidate => candidate.Game)
             .Include(candidate => candidate.Options)
@@ -124,10 +129,11 @@ public static partial class SessionEndpoints
 
         if (state.Mistakes >= HangmanRules.MaximumMistakes)
         {
-            const int penaltyMilliseconds = 10_000;
-            session.TotalPenaltyMilliseconds += penaltyMilliseconds;
+            // A failed word costs a life, like a wrong answer in the other
+            // games. The letters and the clock start over when the player
+            // presses Försök igen, so the round is paused here.
             session.CurrentChallengeStartedAtUtc = now;
-            var progress = progressService.Snapshot(session);
+            var progress = progressService.RegisterFailedAttempt(session, now);
             await db.SaveChangesAsync(cancellationToken);
             return Results.Ok(new
             {
@@ -135,11 +141,15 @@ public static partial class SessionEndpoints
                 solved = false,
                 expired = false,
                 roundReset = true,
-                message = "Signalen visar stopp. Bokstäverna återställs och 10 sekunder läggs till på totaltiden.",
+                retryRequired = !progress.GameOver,
+                message = progress.GameOver
+                    ? "Signalen visar stopp och det sista livet försvann. Uppdraget är avslutat."
+                    : "Signalen visar stopp och du förlorade ett liv. Bokstäverna återställs när du trycker på Försök igen.",
                 challengeStartedAtUtc = now,
                 timeLimitSeconds = timeLimit,
+                secondsRemaining = timeLimit,
                 elapsedMilliseconds = SessionTimeCalculator.CalculateElapsedMilliseconds(session, now),
-                hangman = state,
+                hangman = HangmanRules.BuildState(answer, []),
                 progress
             });
         }

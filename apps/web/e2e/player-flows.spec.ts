@@ -479,3 +479,66 @@ test("Signalordet skickar en tangentbordsgissning och uppdaterar ordet", async (
   await expect(page.getByRole("status")).toHaveText("Bokstaven finns i ordet.");
   await expect(page.getByRole("button", { name: "T, redan gissad" })).toBeDisabled();
 });
+
+test("Signalordet kostar ett liv när ordet inte löses och startar om med nya bokstäver", async ({ page }) => {
+  const response = challengeResponse("Hangman");
+  response.hangman = {
+    pattern: [null, null],
+    guessedLetters: ["A", "B", "C", "D", "E"],
+    mistakes: 5,
+    maxMistakes: 6,
+    solved: false,
+  };
+  await mockCurrentChallenge(page, response);
+  await mockSubmission(page, "hangman-guesses", {
+    correct: false,
+    solved: false,
+    expired: false,
+    roundReset: true,
+    retryRequired: true,
+    message: "Signalen visar stopp och du förlorade ett liv.",
+    challengeStartedAtUtc: new Date().toISOString(),
+    timeLimitSeconds: 300,
+    secondsRemaining: 300,
+    elapsedMilliseconds: 2_000,
+    hangman: {
+      pattern: [null, null],
+      guessedLetters: [],
+      mistakes: 0,
+      maxMistakes: 6,
+      solved: false,
+    },
+    progress: {
+      score: 0,
+      scoreAwarded: 0,
+      livesRemaining: 4,
+      lifeLost: true,
+      gameOver: false,
+      timedOut: false,
+    },
+  });
+  await page.route(`**/api/sessions/${sessionId}/retry`, async (route) => {
+    await route.fulfill({
+      json: {
+        retryRequired: false,
+        challengeStartedAtUtc: new Date().toISOString(),
+        timeLimitSeconds: 300,
+        currentChallengePenaltyMilliseconds: 0,
+        secondsRemaining: 300,
+      },
+    });
+  });
+
+  await page.goto(`/play/${sessionId}`);
+  await page.getByRole("button", { name: "Gissa på F" }).click();
+
+  await expect(page.getByRole("heading", { name: "Fel svar" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Fel svar" }).getByText("4 liv kvar")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Gissa på F" })).toBeHidden();
+
+  await page.getByRole("button", { name: "Försök igen" }).click();
+  await expect(page.getByRole("heading", { name: "Fel svar" })).toBeHidden();
+  // The letters start over for the next attempt.
+  await expect(page.getByRole("button", { name: "Gissa på A" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Gissa på F" })).toBeEnabled();
+});

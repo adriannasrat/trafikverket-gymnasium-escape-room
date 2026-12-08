@@ -669,7 +669,7 @@ public sealed class SessionFlowTests(ApiFactory factory) : IClassFixture<ApiFact
     }
 
     [Fact]
-    public async Task SixWrongSignalWordGuessesResetTheRoundAndAddPenalty()
+    public async Task SixWrongSignalWordGuessesCostALifeAndResetAfterRetry()
     {
         var started = await client.PostAsJsonAsync("/api/sessions/", new { playerName = "Signaltestaren" });
         started.EnsureSuccessStatusCode();
@@ -701,17 +701,42 @@ public sealed class SessionFlowTests(ApiFactory factory) : IClassFixture<ApiFact
         }
 
         Assert.True(lastResult?.RoundReset);
-        Assert.Equal(6, lastResult?.Hangman.Mistakes);
+        Assert.True(lastResult?.RetryRequired);
+        Assert.Equal(4, lastResult?.Progress.LivesRemaining);
+        Assert.Equal(0, lastResult?.Hangman.Mistakes);
+
+        var whilePaused = await client.PostAsJsonAsync(
+            $"/api/sessions/{session.Id}/hangman-guesses",
+            new { challengeId = hangmanChallengeId, letter = "K" });
+        Assert.Equal(HttpStatusCode.Conflict, whilePaused.StatusCode);
+
+        var paused = await client.GetFromJsonAsync<ChallengeResponse>(
+            $"/api/sessions/{session.Id}/current-challenge");
+        Assert.True(paused!.Challenge.RetryRequired);
+
+        var retried = await client.PostAsJsonAsync(
+            $"/api/sessions/{session.Id}/retry",
+            new { challengeId = hangmanChallengeId });
+        retried.EnsureSuccessStatusCode();
+
         var restarted = await client.GetFromJsonAsync<ChallengeResponse>(
             $"/api/sessions/{session.Id}/current-challenge");
-        Assert.Empty(restarted!.Hangman!.GuessedLetters);
+        Assert.False(restarted!.Challenge.RetryRequired);
+        Assert.Empty(restarted.Hangman!.GuessedLetters);
         Assert.Equal(0, restarted.Hangman.Mistakes);
+
+        var afterRetry = await client.PostAsJsonAsync(
+            $"/api/sessions/{session.Id}/hangman-guesses",
+            new { challengeId = hangmanChallengeId, letter = "B" });
+        afterRetry.EnsureSuccessStatusCode();
+        var afterRetryResult = await afterRetry.Content.ReadFromJsonAsync<HangmanAnswerResponse>();
+        Assert.Equal(1, afterRetryResult?.Hangman.Mistakes);
 
         await using var verificationScope = factory.Services.CreateAsyncScope();
         var verifiedSession = await verificationScope.ServiceProvider.GetRequiredService<AppDbContext>()
             .GameSessions.SingleAsync(candidate => candidate.Id == session.Id);
-        Assert.Equal(10_000, verifiedSession.TotalPenaltyMilliseconds);
-        Assert.Equal(5, verifiedSession.LivesRemaining);
+        Assert.Equal(0, verifiedSession.TotalPenaltyMilliseconds);
+        Assert.Equal(4, verifiedSession.LivesRemaining);
     }
 
     [Fact]
@@ -886,6 +911,7 @@ public sealed class SessionFlowTests(ApiFactory factory) : IClassFixture<ApiFact
         bool Correct,
         bool Solved,
         bool RoundReset,
+        bool RetryRequired,
         HangmanBody Hangman,
         ProgressResponse Progress);
     private sealed record SessionStatusResponse(string Status, int Score, int LivesRemaining);

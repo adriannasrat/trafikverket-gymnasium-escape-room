@@ -64,7 +64,7 @@ function RailwaySignal({ mistakes, maxMistakes, solved }: { mistakes: number; ma
         <p className="mt-3 mb-0 text-[11px] leading-[1.55] text-[#666]">
           {solved
             ? "Grön signal – du kan gå vidare när du är redo."
-            : `${mistakes} av ${maxMistakes} fel. Vid stoppsignal återställs bokstäverna och 10 sekunder läggs till på totaltiden.`}
+            : `${mistakes} av ${maxMistakes} fel. Vid stoppsignal förlorar du ett liv och bokstäverna återställs.`}
         </p>
       </div>
     </div>

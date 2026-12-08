@@ -4,6 +4,7 @@ import { api } from "../../../lib/api";
 import type { GameRuntimeProps } from "../types";
 import { GameActionArea } from "../components/GameFeedback";
 import { GameChallengeTimer } from "../components/GameChallengeTimer";
+import { useRetryReset } from "../hooks/useRetryReset";
 
 export function HangmanGame({
   data,
@@ -18,27 +19,26 @@ export function HangmanGame({
   onElapsedChange,
   onProgressChange,
   onChallengeComplete,
-  onRestartChallenge,
+  onPauseChallenge,
+  onRegisterRetryReset,
   onReplaceData,
+  onReloadChallenge,
   onNextChallenge,
 }: GameRuntimeProps<"Hangman">) {
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState(() => awaitingNext
     ? { correct: true, text: "Signalordet är löst. Gå vidare när du är redo." }
     : null);
+  const retryRequired = data.challenge.retryRequired;
 
   async function guessLetter(letter: string) {
-    if (awaitingNext || timingOut || submitting || remaining <= 0) return;
+    if (awaitingNext || retryRequired || timingOut || submitting || remaining <= 0) return;
     setSubmitting(true);
     setFeedback(null);
     onClearExternalFeedback();
     try {
       const result = await api.submitHangmanGuess(sessionId, data.challenge.id, letter);
       onProgressChange(result.progress);
-      const resetPattern = result.roundReset
-        ? result.hangman.pattern.map((character) =>
-            character === " " || character === "-" ? character : null)
-        : result.hangman.pattern;
       onReplaceData({
         ...data,
         challenge: {
@@ -46,19 +46,23 @@ export function HangmanGame({
           challengeStartedAtUtc: result.challengeStartedAtUtc
             ?? data.challenge.challengeStartedAtUtc,
         },
-        hangman: result.roundReset
-          ? { ...result.hangman, pattern: resetPattern, guessedLetters: [] }
-          : result.hangman,
+        hangman: result.hangman,
       });
       setFeedback({
         correct: result.correct,
         text: result.successMessage ?? result.message ?? "",
       });
       if (result.elapsedMilliseconds !== undefined) onElapsedChange(result.elapsedMilliseconds);
-      if (result.roundReset) {
-        onRestartChallenge(result);
+      if (result.expired) {
+        await onReloadChallenge({
+          correct: false,
+          text: result.message ?? "Game over – tiden tog slut.",
+        });
       } else if (result.solved) {
         onChallengeComplete();
+      } else if (result.retryRequired) {
+        // The word failed and a life was lost: pause until the player retries.
+        onPauseChallenge(result);
       }
     } catch (caught) {
       setFeedback({
@@ -69,6 +73,11 @@ export function HangmanGame({
       setSubmitting(false);
     }
   }
+
+  function resetAfterRetry() {
+    setFeedback(null);
+  }
+  useRetryReset(onRegisterRetryReset, resetAfterRetry);
 
   return (
     <>
@@ -90,7 +99,7 @@ export function HangmanGame({
         guessedLetters={data.hangman.guessedLetters}
         mistakes={data.hangman.mistakes}
         maxMistakes={data.hangman.maxMistakes}
-        disabled={awaitingNext || timingOut || remaining <= 0}
+        disabled={awaitingNext || retryRequired || timingOut || remaining <= 0}
         submitting={submitting}
         onGuess={(letter) => void guessLetter(letter)}
       />
